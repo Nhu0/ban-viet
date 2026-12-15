@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bàn Viết</title>
+<meta name="claude:search" content="Ứng dụng viết truyện tiếng Việt: soạn chương theo phân cảnh, lưu hồ sơ nhân vật và thế giới, theo dõi manh mối, phục bút, nhờ AI góp ý và sửa văn. Story writing app and novel planner.">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e8efe9;--card:#f8fbf8;--ink:#17302a;--mute:#56706a;--line:#c3d3ca;--jade:#1f6f5c;--on:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#10201c;--card:#182b26;--ink:#dcebe3;--mute:#93ada4;--line:#2e473f;--jade:#7cc7ad;--on:#0d211b;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#10201c;--card:#182b26;--ink:#dcebe3;--mute:#93ada4;--line:#2e473f;--jade:#7cc7ad;--on:#0d211b;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Be Vietnam Pro",sans-serif}
+main,header{max-width:760px;margin:auto;padding:10px 14px}
+h1{font:600 26px Literata,serif;margin:0}
+nav,.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:8px 10px}
+button{cursor:pointer}button.p,nav button[aria-pressed=true]{background:var(--jade);color:var(--on);border-color:var(--jade)}
+input,select,textarea{width:100%}.row>select,.row>input{flex:1;width:auto;min-width:0}
+textarea{min-height:90px;resize:vertical}textarea.ms{min-height:48vh;font:17px/1.8 Literata,serif}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+small,#st{color:var(--mute)}del{opacity:.6}ins{text-decoration:none;color:var(--jade)}label{display:block;margin-top:8px}
+</style></head><body>
+<header><h1>Bàn Viết</h1><div id="st" role="status">Đang mở bản thảo…</div><nav id="nav"></nav></header>
+<main id="m"></main>
+<script>
+const $=s=>document.querySelector(s);
+function h(t,p={},...k){const e=document.createElement(t);Object.assign(e,p);e.append(...k.filter(x=>x!=null));return e}
+const btn=(t,f,c)=>h('button',{textContent:t,onclick:f,className:c||''});
+const say=t=>$('#st').textContent=t;
+let items={},db,path,sample,dl,ready=false,tab='c',cur=null,q=Promise.resolve(),timers={},ac;
+const list=t=>Object.values(items).filter(x=>x.type===t);
+const scenes=()=>list('s').sort((a,b)=>a.ch-b.ch||a.no-b.no);
+function write(id){q=q.then(async()=>{try{
+ if(db){const r=db.collection(path).doc(id);items[id]?await r.set(items[id]):await r.delete()}
+ else localStorage.setItem('banviet',JSON.stringify(items));
+ say(db?'Đã lưu':'Đã lưu trên trình duyệt này')}catch(e){say('Chưa lưu được. Hãy chép đoạn vừa viết ra nơi khác rồi thử lại.')}})}
+function save(o,now){if(!ready)return;items[o.id]=o;say('Đang lưu…');clearTimeout(timers[o.id]);now?write(o.id):timers[o.id]=setTimeout(()=>write(o.id),900)}
+function add(type,data){if(!ready)return;const o={id:type+Date.now().toString(36),type,...data};save(o,true);return o}
+function del(o){return btn('Xoá',e=>{const b=e.target;if(b.dataset.sure){clearTimeout(timers[o.id]);delete items[o.id];write(o.id);cur=null;render()}else{b.dataset.sure=1;b.textContent='Bấm lần nữa để xoá'}})}
+function field(o,k,label,tag='input',cls){const e=h(tag,{value:o[k]??'',className:cls||''});e.oninput=()=>{o[k]=e.type==='number'?+e.value:e.value;save(o)};if(k==='ch'||k==='no')e.type='number';return h('label',{},label,e)}
+const change=(s,text)=>{s.prev=s.text;s.text=text;save(s,true)};
+function context(){return 'HỒ SƠ:\n'+list('h').map(x=>x.name+': '+x.text).join('\n')+'\nPHỤC BÚT:\n'+list('f').map(x=>`${x.name} | gieo: ${x.plant||''} | thu: ${x.pay||''} | ${x.status}`).join('\n')}
+const RULES='Bạn là biên tập viên truyện tiếng Việt. Giữ giọng tự nhiên, để cảm xúc lộ qua hành động, thoại có hàm ý, manh mối chìm trong sinh hoạt, không chốt câu triết lý, không tự thêm tình tiết.\n';
+async function ai(fn){if(!sample)return say('AI chưa dùng được ở chế độ xem này.');ac?.abort();ac=new AbortController();say('AI đang đọc…');try{await fn(ac.signal);say('AI đã xong')}catch(e){say('AI chưa trả lời được: '+(e.message||e.code))}}
+function chapterView(m){
+ const all=scenes();if(!items[cur])cur=all[0]?.id;const s=items[cur];
+ const sel=h('select',{ariaLabel:'Chọn phân cảnh',onchange:e=>{cur=e.target.value;render()}},...all.map(x=>h('option',{value:x.id,textContent:`Ch.${x.ch} · cảnh ${x.no}: ${x.name||''}`,selected:x.id===cur})));
+ m.append(h('div',{className:'row'},sel,btn('Thêm cảnh',()=>{const l=s||{ch:1,no:0};const n=add('s',{ch:l.ch,no:l.no+1,name:'',text:''});if(n){cur=n.id;render()}},'p')));
+ if(!s)return m.append(h('p',{textContent:'Bấm “Thêm cảnh” để viết cảnh đầu tiên.'}));
+ const ta=field(s,'text','Nội dung','textarea','ms'),count=h('small');
+ const cnt=()=>count.textContent=(s.text.trim().split(/\s+/).filter(Boolean).length)+' chữ trong cảnh này';cnt();ta.addEventListener('input',cnt);
+ const ask=h('input',{placeholder:'Yêu cầu, ví dụ: thoại đoạn cuối bớt lộ ý'}),out=h('div',{className:'box',hidden:true});
+ const run=edit=>ai(async signal=>{const box=ta.querySelector('textarea'),part=box.value.slice(box.selectionStart,box.selectionEnd)||s.text,src=s.text;out.hidden=false;out.textContent='…';
+  const r=await sample(RULES+context()+'\nYÊU CẦU: '+(ask.value||'Góp ý và chỉ lỗi')+(edit?'\nChỉ trả về bản đã sửa của đoạn sau, không giải thích.':'\nGóp ý ngắn, cụ thể cho đoạn sau.')+'\nĐOẠN:\n'+part,{signal,cache:false,onText:({text})=>out.textContent=text});
+  out.textContent=r.text;out.nextSibling?.tagName==='BUTTON'&&out.nextSibling.remove();if(edit&&!r.truncated)out.after(btn('Thay đoạn gốc bằng bản này',e=>{if(s.text!==src||!src.includes(part))return say('Cảnh đã đổi, hãy nhờ sửa lại.');change(s,src.replace(part,()=>r.text));render()},'p'))});
+ m.append(h('div',{className:'row'},field(s,'ch','Chương'),field(s,'no','Cảnh')),field(s,'name','Tên cảnh'),ta,count,
+  h('label',{},'Nhờ AI (bôi đen một đoạn, hoặc để trống để xét cả cảnh)',ask),h('div',{className:'row'},btn('Góp ý',()=>run(false)),btn('Sửa văn',()=>run(true))),out,
+  h('div',{className:'row'},s.prev!=null?btn('Hoàn tác lần thay gần nhất',()=>{change(s,s.prev);render()}):null,del(s)));
+}
+function cards(m,type){const f=type==='f';
+ m.append(btn(f?'Thêm manh mối':'Thêm hồ sơ',()=>{add(type,f?{name:'',plant:'',pay:'',status:'Chưa thu'}:{name:'',kind:'Nhân vật',text:''});render()},'p'));
+ list(type).forEach(o=>{const opts=f?['Chưa thu','Đang hé lộ','Đã thu']:['Nhân vật','Địa danh','Luật thế giới','Vật phẩm'],k=f?'status':'kind';
+  const sel=h('select',{ariaLabel:'Loại',onchange:e=>{o[k]=e.target.value;save(o,true)}},...opts.map(v=>h('option',{textContent:v,selected:o[k]===v})));
+  m.append(h('div',{className:'box'},field(o,'name',f?'Manh mối':'Tên'),h('div',{className:'row'},sel,del(o)),...(f?[field(o,'plant','Gieo ở đâu, bằng cách nào'),field(o,'pay','Thu lại ở đâu, ý nghĩa thật')]:[field(o,'text','Mô tả, xưng hô, quan hệ','textarea')])))})}
+function fixView(m){
+ const a=h('input'),b=h('input'),d=h('textarea',{placeholder:'Ví dụ: nhân vật A bị thương tay trái chứ không phải tay phải'}),res=h('div');
+ function propose(s,old,neu,why){const go=btn('Áp dụng',()=>{if(s.text.split(old).length!==2){go.textContent='Đoạn này không còn khớp duy nhất';return}change(s,s.text.replace(old,()=>neu));go.textContent='Đã sửa';go.disabled=true},'p');
+  res.append(h('div',{className:'box'},h('small',{textContent:`Ch.${s.ch} cảnh ${s.no}. ${why||''}\n`}),h('del',{textContent:old}),'\n',h('ins',{textContent:neu}),h('div',{},go)))}
+ const find=()=>{res.textContent='';if(!a.value)return;scenes().forEach(s=>{const n=s.text.split(a.value).length-1;if(!n)return;const i=s.text.indexOf(a.value),go=btn(`Thay ${n} chỗ`,()=>{change(s,s.text.split(a.value).join(b.value));go.textContent='Đã thay';go.disabled=true},'p');
+  res.append(h('div',{className:'box'},`Ch.${s.ch} cảnh ${s.no}: …${s.text.slice(Math.max(0,i-50),i+a.value.length+50)}…`,h('div',{},go)))});if(!res.childNodes.length)res.textContent='Không tìm thấy.'};
+ const scan=()=>ai(async signal=>{if(!d.value)return;res.textContent='';let groups=[[]],len=0;scenes().forEach(s=>{if(len+s.text.length>20000&&len){groups.push([]);len=0}groups.at(-1).push(s);len+=s.text.length});
+  for(const g of groups){const r=await sample.json(RULES+context()+'\nTHAY ĐỔI: '+d.value+'\nTìm mọi câu trong các cảnh dưới đây cần sửa theo. Trả về CHỈ mảng JSON [{"id":"","old":"trích nguyên văn","new":"","why":""}], không có gì thì [].\n'+JSON.stringify(g.map(s=>({id:s.id,text:s.text}))),{signal,cache:false});
+   (Array.isArray(r)?r:[]).forEach(x=>items[x.id]&&x.old&&propose(items[x.id],String(x.old),String(x.new??''),x.why))}
+  if(!res.childNodes.length)res.textContent='AI không thấy chỗ nào cần sửa.'});
+ m.append(h('label',{},'Tìm chính xác',a),h('label',{},'Thay bằng',b),btn('Tìm trong mọi cảnh',find),h('label',{},'Hoặc tả một thay đổi để AI rà các cảnh đã viết',d),btn('AI rà toàn truyện',scan,'p'),res)}
+function render(){ac?.abort();const n=$('#nav'),m=$('#m');n.textContent=m.textContent='';
+ [['c','Chương'],['h','Hồ sơ'],['f','Phục bút'],['x','Sửa xuyên truyện']].forEach(([k,t])=>{const e=btn(t,()=>{tab=k;render()});e.ariaPressed=tab===k;n.append(e)});
+ if(dl)n.append(btn('Tải bản thảo',()=>dl.save({filename:'ban-thao.txt',data:scenes().map(s=>`Chương ${s.ch} · ${s.name}\n\n${s.text}`).join('\n\n')}).catch(()=>say('Chưa tải được.'))));
+ if(!ready)return;tab==='c'?chapterView(m):tab==='x'?fixView(m):cards(m,tab)}
+(async()=>{try{
+ const use=n=>window.claude?.use?window.claude.use(n):null;
+ const [d,u]=await Promise.all([use('db'),use('user')]);
+ if(d&&u){path='data/users/'+await u.id();(await d.collection(path).limit(1000).get()).docs.forEach(x=>items[x.id]={...x.data()});db=d}
+ else items=JSON.parse(localStorage.getItem('banviet')||'{}');
+ ready=true;say(db?'Bản thảo lưu riêng cho bạn':'Đang lưu tạm trên trình duyệt này');render();
+ sample=await use('sample');dl=await use('downloads')||(window.claude?null:{save:async({filename,data})=>{h('a',{href:URL.createObjectURL(new Blob([data],{type:'text/plain;charset=utf-8'})),download:filename}).click()}});if(dl&&tab==='c'&&!document.activeElement.matches('input,textarea'))render();
+}catch(e){say('Không mở được bản thảo. Hãy tải lại trang; chưa có gì bị ghi đè.')}})();
+</script></body></html>
