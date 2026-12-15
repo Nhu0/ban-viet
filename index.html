@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bàn Viết</title>
+<style>
+:root{--bg:#e8efe9;--card:#f8fbf8;--ink:#17302a;--mute:#56706a;--line:#c3d3ca;--jade:#1f6f5c;--on:#fff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10201c;--card:#182b26;--ink:#dcebe3;--mute:#93ada4;--line:#2e473f;--jade:#7cc7ad;--on:#0d211b;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main,header{max-width:720px;margin:auto;padding:10px 14px}h1,h2{font-family:Georgia,serif;margin:6px 0}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%}
+button{width:auto;cursor:pointer}.p,nav [aria-pressed=true]{background:var(--jade);color:var(--on)}
+textarea{min-height:110px;resize:vertical}.ms{min-height:50vh;font:18px/1.8 Georgia,serif}
+nav,.row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}label{display:block;margin-top:12px;font-weight:600}
+small,summary,#st{color:var(--mute);font-weight:400}small{display:block}
+.item{display:block;width:100%;text-align:left;margin:6px 0}
+details{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0;white-space:pre-wrap}
+</style></head><body>
+<header><h1>Bàn Viết</h1><div id="st" role="status"></div><nav id="nav"></nav></header><main id="m"></main>
+<script>
+const $=s=>document.querySelector(s),say=t=>$('#st').textContent=t;
+function h(t,p={},...k){const e=document.createElement(t);Object.assign(e,p);e.append(...k.filter(x=>x!=null));return e}
+const btn=(t,f,c)=>h('button',{textContent:t,onclick:f,className:c||''});
+let items={},ok=true,tab='s',cur=null;
+try{items=JSON.parse(localStorage.getItem('banviet')||'{}')}catch(e){ok=false}
+function save(){if(!ok)return;try{localStorage.setItem('banviet',JSON.stringify(items));say('Đã lưu trên máy này')}catch(e){say('Chưa lưu được. Hãy chép đoạn vừa viết ra nơi khác.')}}
+const list=t=>Object.values(items).filter(x=>x.type===t);
+const scenes=()=>list('s').sort((a,b)=>a.ch-b.ch||a.no-b.no);
+function add(type,d){const o={id:type+Date.now().toString(36),type,...d};items[o.id]=o;save();cur=o.id;render()}
+function field(o,k,label,hint,tag='input',cls=''){const e=h(tag,{value:o[k]??'',className:cls});if(k==='ch'||k==='no')e.type='number';
+ e.oninput=()=>{o[k]=e.type==='number'?+e.value:e.value;save()};return h('label',{},label,hint?h('small',{textContent:hint}):null,e)}
+function choose(o,k,label,opts){return h('label',{},label,h('select',{onchange:e=>{o[k]=e.target.value;save();render()}},...opts.map(v=>h('option',{textContent:v,selected:o[k]===v}))))}
+const del=o=>btn('Xoá mục này',e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Bấm lần nữa để xoá';return}delete items[o.id];cur=null;save();render()});
+const CATS=['Giọng văn','Cách hành văn','Kỹ thuật theo thể loại','Miêu tả','Tự sự','Viết thoại'];
+const HINTS=['Ví dụ: trầm, tiết chế, hài nhẹ','Ví dụ: câu ngắn khi căng, câu dài khi hồi tưởng','Ví dụ trinh thám: manh mối công bằng, có đánh lạc hướng','Ví dụ: mỗi đoạn một, hai chi tiết đắt','Ví dụ: ngôi kể, ai đang nhìn, khi nào đổi điểm nhìn','Ví dụ: người ta ít nói thẳng điều mình nghĩ'];
+const TABS={s:['Chương','Thêm cảnh mới'],g:['Sổ tay','Thêm ghi chú'],h:['Hồ sơ','Thêm hồ sơ'],f:['Phục bút','Thêm manh mối'],x:['Đổi chữ & sao lưu']};
+function form(o,m){
+ if(o.type==='s'){const notes=[...list('g').map(x=>`${x.cat} · ${x.name||''}\n${x.text||''}`),...list('h').filter(x=>x.talk).map(x=>`Thoại của ${x.name}\n${x.talk}`)];
+  m.append(h('div',{className:'row'},field(o,'ch','Chương'),field(o,'no','Cảnh')),field(o,'name','Tên cảnh'),
+  h('details',{},h('summary',{textContent:'Xem sổ tay khi đang viết'}),notes.join('\n\n')||'Sổ tay còn trống.'),
+  field(o,'text','Nội dung','Gõ truyện ở đây, chữ tự lưu.','textarea','ms'))}
+ if(o.type==='g'){m.append(choose(o,'cat','Mục',CATS),field(o,'name','Tiêu đề','Ví dụ: trinh thám, linh dị, cảnh đánh nhau'),field(o,'text','Ghi nhớ',HINTS[CATS.indexOf(o.cat)],'textarea','ms'))}
+ if(o.type==='h'){m.append(choose(o,'kind','Loại',['Nhân vật','Địa danh','Luật thế giới','Vật phẩm']),field(o,'name','Tên'),field(o,'text','Mô tả','Ngoại hình, tính cách, quá khứ, quan hệ','textarea'));
+  if(o.kind==='Nhân vật')m.append(field(o,'talk','Cách nói chuyện','Xưng hô với từng người, từ hay dùng, điều luôn né tránh','textarea'))}
+ if(o.type==='f')m.append(field(o,'name','Manh mối'),choose(o,'status','Tình trạng',['Chưa thu','Đang hé lộ','Đã thu']),field(o,'plant','Cài ở đâu','Chương nào, bằng chi tiết gì'),field(o,'pay','Giải ở đâu','Ý nghĩa thật của nó'));
+ m.append(h('div',{className:'row'},del(o)))}
+function tools(m){const a={v:''},b={v:''},out=h('div');
+ m.append(h('h2',{textContent:'Đổi chữ ở mọi cảnh'}),field(a,'v','Chữ cũ'),field(b,'v','Chữ mới'),btn('Tìm trong mọi cảnh',()=>{out.textContent='';if(!a.v)return;
+  scenes().forEach(s=>{const n=(s.text||'').split(a.v).length-1;if(!n)return;const go=btn(`Ch.${s.ch} cảnh ${s.no}: thay ${n} chỗ`,()=>{s.text=s.text.split(a.v).join(b.v);save();go.disabled=true},'item');out.append(go)});
+  if(!out.childNodes.length)out.textContent='Không tìm thấy.'}),out);
+ const dl=(name,data)=>h('a',{href:URL.createObjectURL(new Blob([data],{type:'text/plain;charset=utf-8'})),download:name}).click();
+ const file=h('input',{type:'file',accept:'.json'});file.onchange=async()=>{try{const d=JSON.parse(await file.files[0].text());if(!Object.values(d).every(x=>x&&x.id&&x.type))throw 0;items={...items,...d};ok=true;save();say('Đã khôi phục')}catch(e){say('File này không phải bản sao lưu.')}};
+ m.append(h('h2',{textContent:'Sao lưu'}),h('div',{className:'row'},btn('Tải bản sao lưu đầy đủ',()=>dl('ban-viet-sao-luu.json',JSON.stringify(items)),'p'),btn('Tải truyện để đọc',()=>dl('truyen.txt',scenes().map(s=>`Chương ${s.ch} · ${s.name||''}\n\n${s.text||''}`).join('\n\n')))),h('label',{},'Khôi phục từ bản sao lưu',h('small',{textContent:'Mục trùng nhau sẽ lấy theo file sao lưu.'}),file))}
+function render(){const n=$('#nav'),m=$('#m');n.textContent=m.textContent='';
+ for(const k in TABS){const b=btn(TABS[k][0],()=>{tab=k;cur=null;render()});b.ariaPressed=tab===k;n.append(b)}
+ if(tab==='x')return tools(m);
+ if(items[cur]){m.append(btn('‹ Về danh sách',()=>{cur=null;render()}));return form(items[cur],m)}
+ m.append(btn(TABS[tab][1],()=>{const l=scenes().at(-1)||{ch:1,no:0};add(tab,{s:{ch:l.ch,no:l.no+1,name:'',text:''},g:{cat:CATS[0],name:'',text:''},h:{kind:'Nhân vật',name:'',text:''},f:{name:'',status:'Chưa thu'}}[tab])},'p'));
+ (tab==='s'?scenes():list(tab)).forEach(o=>m.append(btn(tab==='s'?`Chương ${o.ch} · cảnh ${o.no}  ${o.name||''}`:`${o.cat||o.kind||o.status}: ${o.name||'(chưa đặt tên)'}`,()=>{cur=o.id;render()},'item')))}
+render();if(!ok)say('Không đọc được dữ liệu cũ. Đừng xoá gì, hãy báo mình.');
+</script></body></html>
